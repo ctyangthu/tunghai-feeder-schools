@@ -1,0 +1,221 @@
+<title>東海生源高中查詢</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600&display=swap">
+<style>
+  /* Layout: a sticky band with the site name and seven sections, then one 1200px column per page; tables scroll inside their own wrappers. */
+  :root {
+    --bg: #f3f6f2;          /* 相思林下的灰綠紙色 */
+    --surface: #ffffff;
+    --ink: #17221c;
+    --muted: #5a6960;
+    --line: #d7dfd8;
+    --accent: #0f7550;      /* 校園深綠 */
+    --accent-soft: #dceae2;
+    --amber: #b1731a;
+    --blue: #2e62a6;
+    --plum: #84609c;
+    --slate: #8b968f;
+    --up: #2a7848;
+    --down: #ad3f37;
+    /* 圖表類別色：藍、綠、琥珀、玫瑰，灰色給人數很少的類別。已用色盲模擬檢查淺色與深色模式下相鄰兩色的區分度 */
+    --s-blue: #2e62a6; --s-green: #0f7550; --s-amber: #b1731a; --s-rose: #b8467e; --s-gray: #8b968f;
+    --font-display: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
+    --font-body: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+    --step-0: 0.9375rem;    /* 註記 15px */
+    --step-1: 1.0625rem;    /* 內文 17px */
+    --step-2: 1.3125rem;    /* 小標 21px */
+    --step-3: 1.75rem;      /* 節標 28px */
+    --step-4: 2.5rem;       /* 頁標 40px */
+    --radius: 6px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0e1411; --surface: #151d19; --ink: #e3eae5; --muted: #9babA2; --line: #2a352f;
+      --accent: #5dbf93; --accent-soft: #1b3228; --amber: #dfab53; --blue: #7ea7e5; --plum: #b997d5; --slate: #7c8a82;
+      --up: #6ccd94; --down: #ee8a7e; color-scheme: dark;
+      --s-blue: #5b8ee0; --s-green: #2fae7a; --s-amber: #c4841c; --s-rose: #b04a82; --s-gray: #a0aaa4;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0e1411; --surface: #151d19; --ink: #e3eae5; --muted: #9babA2; --line: #2a352f;
+    --accent: #5dbf93; --accent-soft: #1b3228; --amber: #dfab53; --blue: #7ea7e5; --plum: #b997d5; --slate: #7c8a82;
+    --up: #6ccd94; --down: #ee8a7e; color-scheme: dark;
+    --s-blue: #5b8ee0; --s-green: #2fae7a; --s-amber: #c4841c; --s-rose: #b04a82; --s-gray: #a0aaa4;
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: var(--step-1); line-height: 1.7; -webkit-text-size-adjust: 100%; }
+  body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 30; background: var(--bg); }
+  a { color: var(--accent); }
+  a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+  h1, h2, h3, h4, p { margin: 0; }
+  h1, h2 { font-family: var(--font-display); font-weight: 600; text-wrap: balance; letter-spacing: 0.01em; }
+  h1 { font-size: var(--step-4); line-height: 1.25; }
+  h2 { font-size: var(--step-3); line-height: 1.35; }
+  h3 { font-size: var(--step-2); font-weight: 500; line-height: 1.4; }
+  b, strong { font-weight: 700; }
+  .num, td.num, th.num { font-variant-numeric: tabular-nums; }
+
+  .wrap { width: 100%; max-width: 1200px; margin-inline: auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+
+  /* 頂部導覽 */
+  .top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .top-in { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding-block: 10px; }
+  .brand { display: flex; align-items: baseline; gap: 10px; color: var(--ink); text-decoration: none; font-family: var(--font-display); font-weight: 600; font-size: var(--step-2); }
+  .brand span { font-family: var(--font-body); font-weight: 400; font-size: var(--step-0); color: var(--muted); letter-spacing: 0.06em; }
+  .nav { display: flex; flex-wrap: wrap; gap: 2px; }
+  .nav a { color: var(--muted); text-decoration: none; padding: 4px 10px; border-radius: var(--radius); font-size: var(--step-1); }
+  .nav a:hover { color: var(--ink); background: var(--accent-soft); }
+  .nav a[aria-current="page"] { color: var(--accent); background: var(--accent-soft); font-weight: 500; }
+  @media (max-width: 640px) { .top { position: static; } }
+
+  /* 頁面骨架 */
+  main { display: flex; flex-direction: column; gap: 48px; padding-block: 32px 56px; }
+  main:focus { outline: none; }
+  .page-head { display: flex; flex-direction: column; gap: 10px; }
+  .eyebrow { font-size: var(--step-0); color: var(--muted); letter-spacing: 0.08em; }
+  .lede { max-width: 40em; font-size: var(--step-2); line-height: 1.8; color: var(--ink); }
+  .meta { color: var(--muted); font-size: var(--step-1); }
+  .crumb { font-size: var(--step-0); }
+  .crumb a { text-decoration: none; }
+  .sec { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .sec-head { display: flex; flex-direction: column; gap: 6px; }
+  .text { max-width: 42em; }
+  .note { max-width: 50em; font-size: var(--step-0); color: var(--muted); }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 32px; align-items: start; }
+  .cols3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 28px; align-items: start; }
+  .stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+  /* 重點數字 */
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .kpi { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; background: var(--surface); min-width: 0; }
+  .kpi-label { font-size: var(--step-0); color: var(--muted); }
+  .kpi-value { font-weight: 700; font-size: 2.25rem; line-height: 1.15; letter-spacing: -0.01em; }
+  .kpi-value small { font-family: var(--font-body); font-weight: 400; font-size: var(--step-1); color: var(--muted); margin-left: 2px; }
+  .kpi-sub { font-size: var(--step-0); color: var(--muted); }
+  .kpi .mini { display: block; margin-top: 6px; }
+  .up { color: var(--up); }
+  .down { color: var(--down); }
+
+  /* 重點發現 */
+  .findings { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; border-top: 1px solid var(--line); }
+  .findings li { display: grid; grid-template-columns: 7.5em 1fr; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .findings .tag { font-size: var(--step-0); color: var(--accent); font-weight: 500; letter-spacing: 0.04em; padding-top: 2px; }
+  @media (max-width: 520px) { .findings li { grid-template-columns: 1fr; gap: 2px; } }
+
+  /* 表格 */
+  .tw { overflow-x: auto; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+  table { width: 100%; border-collapse: collapse; font-size: var(--step-1); font-variant-numeric: tabular-nums; }
+  th, td { padding: 9px 12px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  thead th { position: sticky; top: 0; background: var(--surface); font-size: var(--step-0); font-weight: 500; color: var(--muted); }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody tr:hover td { background: color-mix(in srgb, var(--accent-soft) 55%, transparent); }
+  td.num, th.num { text-align: right; }
+  td.rank, td.muted { color: var(--muted); }
+  td.total { font-weight: 700; }
+  tr.base td { font-weight: 700; background: color-mix(in srgb, var(--accent-soft) 40%, transparent); }
+  .link { color: var(--ink); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent); text-underline-offset: 3px; }
+  .link:hover { color: var(--accent); text-decoration-color: var(--accent); }
+  .barcell { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+  .track { position: relative; flex: 1 1 auto; min-width: 64px; max-width: 180px; height: 10px; border-radius: 2px; background: color-mix(in srgb, var(--line) 80%, transparent); }
+  .fill { position: absolute; inset: 0 auto 0 0; border-radius: 2px; }
+  .mark { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink); opacity: 0.6; }
+  .spark { display: block; }
+  .heat td.cell { min-width: 3.4em; text-align: right; }
+  .heat td.hot { font-weight: 700; color: var(--ink); }
+
+  /* 學院比較長條 */
+  .bars { display: flex; flex-direction: column; gap: 8px; }
+  .bars-row { display: grid; grid-template-columns: 5.5em 1fr 8.5em; align-items: center; gap: 12px; font-size: var(--step-1); }
+  .bars-row .track { max-width: none; height: 12px; }
+  .bars-row .val { font-variant-numeric: tabular-nums; text-align: right; color: var(--muted); }
+  .bars-row .val b { color: var(--ink); }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: var(--step-0); color: var(--muted); }
+  .legend i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+  .legend i.tick { width: 2px; height: 12px; background: var(--ink); opacity: 0.6; }
+
+  /* 控制項 */
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+  .field { display: inline-flex; align-items: center; gap: 8px; font-size: var(--step-0); color: var(--muted); }
+  .field input, .field select { font: inherit; font-size: var(--step-1); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 5px 10px; }
+  .field input { width: 13em; max-width: 58vw; }
+  .count { font-size: var(--step-0); color: var(--muted); }
+  .search-hint { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: var(--step-0); color: var(--ink); padding: 8px 12px; border-left: 3px solid var(--amber); background: color-mix(in srgb, var(--amber) 9%, transparent); }
+  .search-hint[hidden] { display: none; }
+  .linkbtn { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; margin-left: 6px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .pager { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-size: var(--step-0); }
+  .pager a { text-decoration: none; }
+
+  /* 圖表 */
+  .chart { position: relative; min-width: 0; }
+  .chart svg { display: block; overflow: visible; }
+  .chart text { fill: var(--muted); font-size: 14px; font-family: var(--font-body); }
+  .chart text.strong { fill: var(--ink); font-weight: 500; }
+  .chart text.ink { fill: var(--ink); }
+  .chart text.seglabel { font-weight: 700; }
+  .chart.cap { max-width: 900px; }
+  .chart .hover-bg { fill: transparent; }
+  .chart .hover-bg.on { fill: color-mix(in srgb, var(--accent-soft) 75%, transparent); }
+  .chart .grid { stroke: var(--line); }
+  .chart .base { stroke: var(--muted); opacity: 0.5; }
+  .chart .ref { stroke: var(--muted); stroke-dasharray: 3 4; opacity: 0.7; }
+  .chart .dot { cursor: pointer; }
+  .tip { position: absolute; z-index: 5; pointer-events: none; padding: 8px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 18px color-mix(in srgb, var(--ink) 14%, transparent); font-size: var(--step-0); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .tip[hidden] { display: none; }
+  .tip .tip-h { color: var(--ink); font-weight: 500; }
+
+  /* 縣市標記與臺灣地圖 */
+  .geo { margin-left: 8px; font-size: var(--step-0); color: var(--muted); }
+  .swatch { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 8px; }
+  .map-cols { grid-template-columns: minmax(0, 480px) minmax(0, 1fr); }
+  @media (max-width: 860px) { .map-cols { grid-template-columns: 1fr; } }
+  .chart.twmap { max-width: 520px; min-height: 360px; }
+  .chart.twmap svg, .chart.locator svg { height: auto; }
+  .chart text.maplabel { fill: var(--ink); font-size: 12.5px; font-weight: 500; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
+  .chart tspan.mapval { font-weight: 400; font-size: 11.5px; }
+  .chart .leader { stroke: var(--muted); stroke-width: 0.8; }
+  .chart svg.narrow text.maplabel { font-size: 11.5px; }
+  .chart svg.narrow tspan.mapval { font-size: 10.5px; }
+  .seg { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--step-0); color: var(--muted); }
+  .segbtn { font: inherit; font-size: var(--step-0); color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 3px 10px; cursor: pointer; }
+  .segbtn[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); font-weight: 500; }
+  .county-head { display: grid; grid-template-columns: minmax(0, 1fr) 180px; gap: 24px; align-items: start; }
+  .chart.locator { width: 180px; }
+  @media (max-width: 560px) { .county-head { grid-template-columns: minmax(0, 1fr) 120px; gap: 12px; } .chart.locator { width: 120px; } }
+  .callout { padding: 12px 14px; border-left: 3px solid var(--amber); background: color-mix(in srgb, var(--amber) 9%, transparent); font-size: var(--step-0); color: var(--ink); max-width: 50em; }
+  .list { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 8px; max-width: 46em; }
+  .foot { padding-block: 20px 32px; border-top: 1px solid var(--line); font-size: var(--step-0); color: var(--muted); }
+
+  @media (prefers-reduced-motion: no-preference) {
+    main > * { animation: rise 0.28s ease-out both; }
+    @keyframes rise { from { transform: translateY(6px); } to { transform: none; } }
+  }
+  @media print { .top, .controls { display: none; } .tw { overflow: visible; } }
+</style>
+
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="#overview">東海生源高中查詢<span>111–115 學年</span></a>
+    <nav class="nav" aria-label="網站導覽">
+      <a href="#overview" data-nav="overview">總覽</a>
+      <a href="#schools" data-nav="schools">學校查詢</a>
+      <a href="#regions" data-nav="regions">地區分布</a>
+      <a href="#trends" data-nav="trends">成長與衰退</a>
+      <a href="#channels" data-nav="channels">入學管道</a>
+      <a href="#colleges" data-nav="colleges">學院與學系</a>
+      <a href="#notes" data-nav="notes">資料說明</a>
+    </nav>
+  </div>
+</header>
+<main id="app" class="wrap" tabindex="-1">
+  <p class="meta">正在載入資料…</p>
+</main>
+<footer class="foot">
+  <div class="wrap" id="foot">資料來源：所有高中入學調查分析.xlsx</div>
+</footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="data.js"></script>
+<script src="twmap.js"></script>
+<script src="app.js"></script>
