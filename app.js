@@ -10,11 +10,16 @@
   // ───────── 常數與格式 ─────────
   const Y = D.years;                                   // ['111', …, '115']
   const YL = Y.map((y) => y + ' 學年');
-  const GROUPS = ['個申', '考分', '繁星', '特選', '四技'];
-  const GROUP_OF = D.channels.map((c) => (c.startsWith('四技') ? '四技' : c));
-  const GROUP_COLOR = { 個申: 'var(--s-green)', 考分: 'var(--s-amber)', 繁星: 'var(--s-blue)', 特選: 'var(--s-rose)', 四技: 'var(--s-gray)' };
-  const CH_STACK = ['繁星', '個申', '考分', '特選', '四技'];   // 堆疊由下往上；相鄰兩色已用色盲模擬檢查
-  const GROUP_NOTE = { 個申: '個人申請', 考分: '分科測驗登記分發', 繁星: '繁星推薦', 特選: '特殊選才', 四技: '四技甄選、技優、特選' };
+  // 管道用正式招生管道名稱；原檔的簡稱（個申、考分、繁星、特選、四技甄選／技優／特選）在這裡對照
+  const GROUPS = ['申請入學', '分發入學', '繁星推薦', '特殊選才', '四技二專'];
+  const RAW_GROUP = { 個申: '申請入學', 考分: '分發入學', 繁星: '繁星推薦', 特選: '特殊選才' };
+  const GROUP_OF = D.channels.map((c) => (c.startsWith('四技') ? '四技二專' : RAW_GROUP[c] || c));
+  const GROUP_COLOR = { 申請入學: 'var(--s-green)', 分發入學: 'var(--s-amber)', 繁星推薦: 'var(--s-blue)', 特殊選才: 'var(--s-rose)', 四技二專: 'var(--s-gray)' };
+  const CH_STACK = ['繁星推薦', '申請入學', '分發入學', '特殊選才', '四技二專'];   // 堆疊由下往上；相鄰兩色已用色盲模擬檢查
+  const GROUP_NOTE = { 申請入學: '個人申請（原檔「個申」）', 分發入學: '考試入學，依分科測驗成績登記分發（原檔「考分」）', 繁星推薦: '高中推薦（原檔「繁星」）', 特殊選才: '原檔「特選」', 四技二專: '甄選入學、技優入學、特殊選才（原檔「四技甄選」「四技技優」「四技特選」）' };
+  // 人數定義（依招生單位意見）：原檔沒有區分量內與外加名額
+  const COUNT_DEF = '人數是各學年經各入學管道實際入學的新生，包含外加名額；原檔沒有區分量內與外加名額。近年本校量內名額皆已招滿，各學年人數的增減可能來自外加名額或各管道名額分配的調整，不宜直接解讀為招生缺額。';
+  const TECH_115_NOTE = '115 學年四技二專三個管道在原檔都是 0（111–114 學年每年 11–14 人），可能是原檔的歸類或資料尚未納入，待招生組確認。';
   const COL = D.colleges;
   const COL_SHORT = { 管理學院: '管理', 工學院: '工', 社科院: '社科', 文學院: '文', 農健學院: '農健', 理學院: '理', 創意學院: '創意', 法律學院: '法律', 國際學院: '國際' };
   // 縣市與地區（國家發展委員會區域劃分）
@@ -341,13 +346,13 @@
       .on('click', () => { if (cur) location.hash = 'school-' + cur.i; });
   }
 
-  // 散布圖：考分比例 × 個申比例，點越大人數越多
+  // 散布圖：分發入學比例 × 申請入學比例，點越大人數越多
   function mixScatter(el, pts) {
     const W = Math.max(280, el.clientWidth), H = 340;
-    const svg = makeSvg(el, W, H, `五年合計 ${LEAD_MIN} 人以上學校的考分比例與個申比例散布圖`);
-    const xMax = Math.ceil(d3.max(pts, (s) => s.pct.考分) / 10) * 10;
-    const yMin = Math.floor(d3.min(pts, (s) => s.pct.個申) / 10) * 10;
-    const yMax = Math.ceil(d3.max(pts, (s) => s.pct.個申) / 10) * 10;
+    const svg = makeSvg(el, W, H, `五年合計 ${LEAD_MIN} 人以上學校的分發入學比例與申請入學比例散布圖`);
+    const xMax = Math.ceil(d3.max(pts, (s) => s.pct.分發入學) / 10) * 10;
+    const yMin = Math.floor(d3.min(pts, (s) => s.pct.申請入學) / 10) * 10;
+    const yMax = Math.ceil(d3.max(pts, (s) => s.pct.申請入學) / 10) * 10;
     const m = { t: 22, r: 14, b: 40, l: measure(svg, '100') + 12 };
     const x = d3.scaleLinear().domain([0, xMax]).range([m.l, W - m.r]);
     const y = d3.scaleLinear().domain([yMin, yMax]).range([H - m.b, m.t]);
@@ -360,22 +365,22 @@
       svg.append('line').attr('class', 'grid').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(t)).attr('y2', y(t));
       svg.append('text').attr('x', m.l - 6).attr('y', y(t)).attr('dy', '0.32em').attr('text-anchor', 'end').text(t);
     }
-    svg.append('text').attr('x', W - m.r).attr('y', H - 4).attr('text-anchor', 'end').text('考分比例 (%) →');
-    svg.append('text').attr('x', m.l).attr('y', 10).text('↑ 個申比例 (%)');
-    // 考分 + 個申 = 100% 的參考線：越往左下，繁星與特選越多
+    svg.append('text').attr('x', W - m.r).attr('y', H - 4).attr('text-anchor', 'end').text('分發入學比例 (%) →');
+    svg.append('text').attr('x', m.l).attr('y', 10).text('↑ 申請入學比例 (%)');
+    // 分發入學 + 申請入學 = 100% 的參考線：越往左下，繁星推薦與特殊選才越多
     const x1 = Math.max(0, 100 - yMax), x2 = Math.min(xMax, 100 - yMin);
     if (x2 > x1) {
       svg.append('line').attr('class', 'ref').attr('x1', x(x1)).attr('y1', y(100 - x1)).attr('x2', x(x2)).attr('y2', y(100 - x2));
-      svg.append('text').attr('x', x(x1) + 6).attr('y', y(100 - x1) + 14).text('考分＋個申＝100%');
+      svg.append('text').attr('x', x(x1) + 6).attr('y', y(100 - x1) + 14).text('分發入學＋申請入學＝100%');
     }
     const tp = tip(el);
     svg.append('g').selectAll('circle').data(pts.slice().sort((a, b) => b.total - a.total)).join('circle')
-      .attr('class', 'dot').attr('cx', (s) => x(s.pct.考分)).attr('cy', (s) => y(s.pct.個申)).attr('r', (s) => r(s.total))
+      .attr('class', 'dot').attr('cx', (s) => x(s.pct.分發入學)).attr('cy', (s) => y(s.pct.申請入學)).attr('r', (s) => r(s.total))
       .style('fill', 'var(--accent)').style('fill-opacity', 0.35).style('stroke', 'var(--accent)').style('stroke-width', 1)
       .on('pointerenter', function (ev, s) {
         d3.select(this).style('fill-opacity', 0.9);
         const [hx, hy] = d3.pointer(ev, el);
-        tp.show([s.name, `五年 ${int(s.total)} 人`, `個申 ${f1(s.pct.個申)}%・考分 ${f1(s.pct.考分)}%・繁星 ${f1(s.pct.繁星)}%`, '點一下看這所學校'], hx, hy);
+        tp.show([s.name, `五年 ${int(s.total)} 人`, `申請入學 ${f1(s.pct.申請入學)}%・分發入學 ${f1(s.pct.分發入學)}%・繁星推薦 ${f1(s.pct.繁星推薦)}%`, '點一下看這所學校'], hx, hy);
       })
       .on('pointerleave', function () { d3.select(this).style('fill-opacity', 0.35); tp.hide(); })
       .on('click', (ev, s) => { location.hash = 'school-' + s.i; });
@@ -579,7 +584,7 @@
     const top3up = mv.up.slice(0, 3), top3down = mv.down.slice(0, 3);
     const dMin = d3.min(depts, (d) => d.feeders.length), dMax = d3.max(depts, (d) => d.feeders.length);
     const pMin = d3.min(depts, (d) => d.top10), pMax = d3.max(depts, (d) => d.top10);
-    const ex112 = chYear.考分[1], ex115 = chYear.考分[4], ap112 = chYear.個申[1], ap115 = chYear.個申[4];
+    const ex112 = chYear.分發入學[1], ex115 = chYear.分發入學[4], ap112 = chYear.申請入學[1], ap115 = chYear.申請入學[4];
     const d115 = yearTot[4] - yearTot[3];
     const join = (arr) => arr.flatMap((s, i) => (i ? ['、', schoolLink(s)] : [schoolLink(s)]));
     const topCounties = counties.filter((c) => c.total).sort((a, b) => b.total - a.total).slice(0, 10);
@@ -589,7 +594,8 @@
       h('header', { class: 'page-head' },
         h('p', { class: 'eyebrow' }, '111–115 學年・依各校工作表統計'),
         h('h1', null, '東海新生來源高中'),
-        h('p', { class: 'lede' }, `111–115 學年共有 ${int(grand)} 名新生，來自 ${int(schools.length)} 所高中與其他來源。前 50 所高中只占 ${f1(topShare(50))}%，生源相當分散；考分人數從 112 學年的 ${int(ex112)} 人${moved(ex112, ex115)} 115 學年的 ${int(ex115)} 人。`)),
+        h('p', { class: 'lede' }, `111–115 學年共有 ${int(grand)} 名新生，來自 ${int(schools.length)} 所高中與其他來源。前 50 所高中只占 ${f1(topShare(50))}%，生源相當分散；分發入學人數從 112 學年的 ${int(ex112)} 人${moved(ex112, ex115)} 115 學年的 ${int(ex115)} 人。`),
+        h('p', { class: 'note def' }, h('b', null, '人數定義　'), COUNT_DEF, ' ', h('a', { class: 'link', href: '#notes' }, '資料說明'))),
       h('div', { class: 'kpis' },
         kpi('五年新生人數', int(grand), '人', '111–115 學年合計', miniCols(yearTot, '111–115 學年新生人數：' + yearTot.map(int).join('、'))),
         kpi('115 學年新生', int(yearTot[4]), '人', h('span', null, '比 114 學年 ', h('span', { class: tone(d115) }, sgnInt(d115)), ' 人')),
@@ -602,7 +608,7 @@
             REGIONS.filter((r) => regionByName[r]).map((r) => `${r} ${f1(regionByName[r].total / grand * 100)}%`).join('、'),
             `。人數最多的縣市是 ${counties.slice().sort((a, b) => b.total - a.total).slice(0, 3).map((c) => `${c.name}（${f1(c.total / grand * 100)}%）`).join('、')}${pending.length ? `；另有 ${f1(pendingTotal / grand * 100)}% 來自同名學校，縣市待確認。` : '。'}`,
             h('a', { href: '#regions' }, '看地區分布'))),
-          h('li', null, h('span', { class: 'tag' }, '管道移向個申'), h('span', null, `個申從 112 學年的 ${int(ap112)} 人${moved(ap112, ap115)} 115 學年的 ${int(ap115)} 人；考分從 ${int(ex112)} 人${moved(ex112, ex115)} ${int(ex115)} 人。`, h('a', { href: '#channels' }, '看入學管道'))),
+          h('li', null, h('span', { class: 'tag' }, '管道移向申請入學'), h('span', null, `申請入學從 112 學年的 ${int(ap112)} 人${moved(ap112, ap115)} 115 學年的 ${int(ap115)} 人；分發入學從 ${int(ex112)} 人${moved(ex112, ex115)} ${int(ex115)} 人。`, h('a', { href: '#channels' }, '看入學管道'))),
           h('li', null, h('span', { class: 'tag' }, '占比上升'), h('span', null, '五年 40 人以上的學校中，占比上升最多的是 ', join(top3up), '。', h('a', { href: '#trends' }, '看成長與衰退'))),
           h('li', null, h('span', { class: 'tag' }, '占比下降'), h('span', null, '下降最多的是 ', join(top3down), '，值得優先聯繫。')),
           h('li', null, h('span', { class: 'tag' }, '學系來源廣'), h('span', null, `每個學系的新生來自 ${dMin}–${dMax} 所高中，前 10 所來源只占 ${f1(pMin)}%–${f1(pMax)}%。`, h('a', { href: '#colleges' }, '看學院與學系'))))),
@@ -644,9 +650,9 @@
 
   function schoolRow(s) {
     return h('tr', null, td(s.rank, 'num rank'), h('td', null, schoolLink(s)), countyCell(s), td(s.region, REGIONS.includes(s.region) ? null : 'muted'), yearCells(s.y), td(int(s.total), 'num total'), h('td', null, spark(s.y)),
-      h('td', { class: 'num' }, signed(s.dsh)), td(Math.round(s.pct.個申), 'num'), td(Math.round(s.pct.考分), 'num'), td(Math.round(s.pct.繁星), 'num'));
+      h('td', { class: 'num' }, signed(s.dsh)), td(Math.round(s.pct.申請入學), 'num'), td(Math.round(s.pct.分發入學), 'num'), td(Math.round(s.pct.繁星推薦), 'num'));
   }
-  const schoolHeads = () => [th('名次', 'num'), th('高中'), th('縣市'), th('地區'), yearHeads(), th('五年合計', 'num'), th('趨勢'), th('占比變化', 'num'), th('個申 %', 'num'), th('考分 %', 'num'), th('繁星 %', 'num')];
+  const schoolHeads = () => [th('名次', 'num'), th('高中'), th('縣市'), th('地區'), yearHeads(), th('五年合計', 'num'), th('趨勢'), th('占比變化', 'num'), th('申請入學 %', 'num'), th('分發入學 %', 'num'), th('繁星推薦 %', 'num')];
   const schoolsTable = (list) => table(schoolHeads(), list.map(schoolRow));
 
   const state = { q: '', sort: 'total', min: 0, trendMin: 40, region: '', county: '', mapMode: 'total' };
@@ -654,9 +660,9 @@
     total: ['五年合計', (s) => s.total],
     y115: ['115 學年人數', (s) => s.y[4]],
     dsh: ['占比變化', (s) => s.dsh],
-    個申: ['個申比例', (s) => s.pct.個申],
-    考分: ['考分比例', (s) => s.pct.考分],
-    繁星: ['繁星比例', (s) => s.pct.繁星],
+    申請入學: ['申請入學比例', (s) => s.pct.申請入學],
+    分發入學: ['分發入學比例', (s) => s.pct.分發入學],
+    繁星推薦: ['繁星推薦比例', (s) => s.pct.繁星推薦],
   };
 
   function pageSchools() {
@@ -779,7 +785,7 @@
       if (mounted) divBox._redraw();
       mounted = true;
       const mv = movers(state.trendMin);
-      intro.textContent = `比較 111–112 學年與 114–115 學年的平均占比。只看五年合計 ${state.trendMin} 人以上的 ${mv.pool.length} 所學校。用占比而不用人數，是因為 111 學年考分入學只有 ${int(chYear.考分[0])} 人，當年總人數特別少。`;
+      intro.textContent = `比較 111–112 學年與 114–115 學年的平均占比。只看五年合計 ${state.trendMin} 人以上的 ${mv.pool.length} 所學校。用占比而不用人數，是因為 111 學年分發入學入學只有 ${int(chYear.分發入學[0])} 人，當年總人數特別少。`;
       const mx = Math.max(...mv.pool.map((s) => Math.abs(s.dsh)), 0.01);
       const tbl = (list, color) => table([th('高中'), th('111–112 平均', 'num'), th('114–115 平均', 'num'), th('趨勢'), th('占比變化', 'num')],
         list.slice(0, 15).map((s) => h('tr', null, withGeo(s), td(f1(s.earlyN), 'num'), td(f1(s.lateN), 'num'), h('td', null, spark(s.y, color)), barCell(sgn(s.dsh), Math.abs(s.dsh) / mx, color))));
@@ -825,18 +831,19 @@
     return [
       h('header', { class: 'page-head' },
         h('h1', null, '入學管道'),
-        h('p', { class: 'lede' }, `五年合計：${shares}。個申從 112 學年的 ${int(chYear.個申[1])} 人${moved(chYear.個申[1], chYear.個申[4])} 115 學年的 ${int(chYear.個申[4])} 人，考分從 ${int(chYear.考分[1])} 人${moved(chYear.考分[1], chYear.考分[4])} ${int(chYear.考分[4])} 人。`)),
-      sec('各管道每學年人數', `四技管道每學年不到 15 人，圖中省略。111 學年考分只有 ${int(chYear.考分[0])} 人，是當年總人數偏低的原因。`,
+        h('p', { class: 'lede' }, `五年合計：${shares}。申請入學從 112 學年的 ${int(chYear.申請入學[1])} 人${moved(chYear.申請入學[1], chYear.申請入學[4])} 115 學年的 ${int(chYear.申請入學[4])} 人，分發入學從 ${int(chYear.分發入學[1])} 人${moved(chYear.分發入學[1], chYear.分發入學[4])} ${int(chYear.分發入學[4])} 人。`),
+        h('p', { class: 'note def' }, h('b', null, '人數定義　'), COUNT_DEF)),
+      sec('各管道每學年人數', `四技二專每學年不到 15 人，圖中省略；${TECH_115_NOTE}111 學年分發入學只有 ${int(chYear.分發入學[0])} 人，是當年總人數偏低的原因。`,
         h('div', { class: 'cols' },
-          sub('人數', chart((el) => lineChart(el, GROUPS.filter((g) => g !== '四技').map((g) => ({ name: g, color: GROUP_COLOR[g], values: chYear[g] })), { aria: '111 到 115 學年各入學管道人數折線圖' }))),
+          sub('人數', chart((el) => lineChart(el, GROUPS.filter((g) => g !== '四技二專').map((g) => ({ name: g, color: GROUP_COLOR[g], values: chYear[g] })), { aria: '111 到 115 學年各入學管道人數折線圖' }))),
           sub('占當年新生的比例', keyRow(chGroups(chYear).reverse()),
             chart((el) => stackCols(el, chGroups(chYear), { percent: true, height: 280, aria: '111 到 115 學年各入學管道占當年新生的比例' })))),
         table([th('管道'), th('說明'), yearHeads(), th('五年合計', 'num'), th('占比 %', 'num')],
           GROUPS.map((g) => h('tr', null, td(g), td(GROUP_NOTE[g]), yearCells(chYear[g]), td(int(chTotal[g]), 'num total'), td(f1(chTotal[g] / grand * 100), 'num'))))),
-      sec('各校的管道組成', `五年合計 ${LEAD_MIN} 人以上的 ${lead.length} 所學校。點越大代表人數越多；越靠右下，考分越多；越靠左上，個申越多；離虛線越遠，繁星與特選越多。點一下打開該校頁面。`,
+      sec('各校的管道組成', `五年合計 ${LEAD_MIN} 人以上的 ${lead.length} 所學校。點越大代表人數越多；越靠右下，分發入學越多；越靠左上，申請入學越多；離虛線越遠，繁星推薦與特殊選才越多。點一下打開該校頁面。`,
         chart((el) => mixScatter(el, lead))),
-      sec('各管道比例最高的學校', `五年合計 ${LEAD_MIN} 人以上。考分比例高的學校，學生多在分科測驗放榜後才選東海；個申比例高，靠的是平時與高中端的關係；繁星比例高，代表該校推薦的學生多。`,
-        h('div', { class: 'cols3' }, sub('考分', leaders('考分')), sub('個申', leaders('個申')), sub('繁星', leaders('繁星')))),
+      sec('各管道比例最高的學校', `五年合計 ${LEAD_MIN} 人以上。分發入學比例高的學校，學生多在分科測驗放榜後才選東海；申請入學比例高，靠的是平時與高中端的關係；繁星推薦比例高，代表該校推薦的學生多。`,
+        h('div', { class: 'cols3' }, sub('分發入學', leaders('分發入學')), sub('申請入學', leaders('申請入學')), sub('繁星推薦', leaders('繁星推薦')))),
     ];
   }
 
@@ -1075,7 +1082,8 @@
         h('li', null, '校名為「--」的一筆（111 學年 2 人）沒有校名，歸在「其他類別」。'),
         h('li', null, '來源包含非一般高中的類別，例如非學校型態實驗教育、五年制專科學校、國外學校、學力鑑定考試及格。'))),
       sec('名詞與算法', null, h('ul', { class: 'list' },
-        h('li', null, '管道沿用原檔名稱：個申是個人申請，考分是分科測驗登記分發，繁星是繁星推薦，特選是特殊選才，四技合併了四技甄選、技優與特選。'),
+        h('li', null, '管道採正式招生管道名稱：申請入學（原檔「個申」）、分發入學（原檔「考分」，依分科測驗成績登記分發）、繁星推薦（原檔「繁星」）、特殊選才（原檔「特選」）；四技二專合併了甄選入學、技優入學與特殊選才。'),
+        h('li', null, COUNT_DEF + '要區分量內、外加與實際入學人數，需要各學年各管道的量內名額、外加名額與實際入學人數。'),
         h('li', null, '占比是某校某學年人數占當年全部新生的百分比。占比變化是 114–115 學年的平均占比減去 111–112 學年的平均占比，以百分點表示。'),
         h('li', null, `名次依五年合計排序，同數同名次。共有 ${int(byTotal.filter((s, i) => i > 0 && byTotal[i - 1].total === s.total).length)} 所學校與前一名同數。`))),
       sec('縣市與地區怎麼判定', null, h('ul', { class: 'list' },
@@ -1090,7 +1098,8 @@
       sec('限制', null, h('ul', { class: 'list' },
         pending.length ? h('li', null, '縣市待確認的學校不計入任何縣市，所以各縣市的人數會比實際略少。') : null,
         renames.length ? h('li', null, `改名的學校在資料中是分開的兩筆（依教育部名錄的學校代碼判斷）：${renameText}。`) : null,
-        h('li', null, '境外臺校、非學校類別與無法判定的來源不屬於任何縣市。'))),
+        h('li', null, '境外臺校、非學校類別與無法判定的來源不屬於任何縣市。'),
+        h('li', null, TECH_115_NOTE))),
     ];
   }
 
