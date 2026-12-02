@@ -92,7 +92,8 @@
   }
   for (const d of depts) {
     d.total = sum(d.y);
-    d.feeders.sort((a, b) => b.total - a.total || a.s.order - b.s.order);
+    // 同數時依 115、114 學年人數再依校名，和 Data 報告的「各系來源」一致
+    d.feeders.sort((a, b) => b.total - a.total || b.y[4] - a.y[4] || b.y[3] - a.y[3] || a.s.name.localeCompare(b.s.name, 'zh-Hant'));
     d.top10 = d.total ? sum(d.feeders.slice(0, 10).map((f) => f.total)) / d.total * 100 : 0;
   }
   const deptsBySize = depts.slice().sort((a, b) => b.total - a.total);
@@ -869,7 +870,7 @@
         table([th('學院'), th('學系'), th('五年人數', 'num'), th('來源學校數', 'num'), th('最大來源高中'), th('人數', 'num'), th('前 10 所占比 (%)', 'num')],
           deptsBySize.map((d) => h('tr', null, td(d.college), h('td', null, deptLink(d)), td(int(d.total), 'num total'), td(int(d.feeders.length), 'num'),
             h('td', null, schoolLink(d.feeders[0].s)), td(int(d.feeders[0].total), 'num'), barCell(f1(d.top10), d.top10 / tmax, 'var(--accent)')))),
-        h('p', { class: 'note' }, '最大來源高中若有兩所以上同數，只列名次較前的一所。')),
+        h('p', { class: 'note' }, '最大來源高中若有兩所以上同數，依 115、114 學年人數只列一所。各系前 10 大來源的比較在', h('a', { class: 'link', href: '#depttop' }, '各系來源'), '頁。')),
       sec('單一學年特別多的校系', `某校進某學系的人數，有一個學年在 ${SPIKE_MIN} 人以上，而且是其他四個學年平均的 ${SPIKE_RATIO} 倍以上。可以問系上那一年是否和該校有特別的合作或活動。`,
         table([th('高中'), th('學系'), th('學年'), th('當年人數', 'num'), th('其他學年平均', 'num')],
           spikes.map((x) => h('tr', null, withGeo(x.s), h('td', null, deptLink(x.d)), td(YL[x.k]), td(int(x.n), 'num total'), td(f1(x.avg), 'num'))))),
@@ -1093,8 +1094,94 @@
     ];
   }
 
+  // ───────── 各學系前 10 大來源 ─────────
+  // 特色來源：在該系前 10 名、進該系 SPECIAL_MIN 人以上，相對全校倍數（四捨五入一位）SPECIAL_LIFT 以上
+  const SPECIAL_MIN = 5, SPECIAL_LIFT = 3;
+  function pageDeptTop() {
+    const r1 = (x) => Math.round(x * 10) / 10;
+    const lift = (f, d) => (f.total / d.total) / (f.s.total / grand);
+    const top20 = new Set(byTotal.slice(0, 20));
+    const info = depts.map((d) => {
+      const top = d.feeders.slice(0, 10);
+      const tenth = top[top.length - 1].total;
+      return {
+        d, top, tenth,
+        firstShare: top[0].total / d.total * 100,
+        central: top.filter((f) => f.s.region === '中部').length,
+        inTop20: top.filter((f) => top20.has(f.s)).length,
+        leftOut: d.feeders.filter((f) => f.total === tenth).length - top.filter((f) => f.total === tenth).length,
+      };
+    });
+    const appear = new Map();
+    for (const x of info) x.top.forEach((f, i) => {
+      const a = appear.get(f.s) || { s: f.s, depts: [], firsts: [] };
+      a.depts.push(x.d);
+      if (i === 0) a.firsts.push(x.d);
+      appear.set(f.s, a);
+    });
+    const common = [...appear.values()].sort((a, b) => b.depts.length - a.depts.length || b.s.total - a.s.total);
+    const special = info.flatMap((x) => x.top.map((f) => ({ d: x.d, f, share: f.total / x.d.total * 100, lift: r1(lift(f, x.d)), inDept: f.total / f.s.total * 100 })))
+      .filter((z) => z.f.total >= SPECIAL_MIN && z.lift >= SPECIAL_LIFT).sort((a, b) => b.lift - a.lift);
+    const firstShares = info.map((x) => x.firstShare);
+    const named = (n) => info.find((x) => x.d.name === n);
+    const chunk = (list, n) => { const out = []; for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n).join('、')); return out; };
+    const regKey = keyRow(regionParts());
+
+    // 看一個學系：選單、摘要句、前 10 名橫條
+    const byCollege = COL.map((c) => ({ c, list: info.filter((x) => x.d.college === c).sort((a, b) => b.d.total - a.d.total) })).filter((g) => g.list.length);
+    let cur = byCollege[0].list[0];
+    const line = h('p', { class: 'text' });
+    const fillLine = () => line.replaceChildren(
+      `${cur.d.name}五年 `, h('b', null, int(cur.d.total)), ' 人，來自 ', h('b', null, int(cur.d.feeders.length)), ' 所高中與其他來源；前 10 所占 ', h('b', null, f1(cur.d.top10)), '%，其中 ',
+      h('b', null, cur.central), ' 所在中部、', h('b', null, cur.inTop20), ' 所是全校前 20 大來源。',
+      cur.leftOut > 0 ? `另有 ${cur.leftOut} 所學校也是 ${cur.tenth} 人，和第 10 名同數，依 115、114 學年人數排序後未列入。` : '',
+      ' ', h('a', { class: 'link', href: '#dept-' + cur.d.i }, `看${cur.d.name}完整排名 →`));
+    fillLine();
+    const one = chart((el) => hbars(el, cur.top, {
+      value: (f) => f.total, label: (f) => f.s.name, valueText: (f) => `${int(f.total)}（${f1(f.total / cur.d.total * 100)}%）`,
+      color: (f) => REGION_COLOR[f.s.region] || OTHER_COLOR, href: (f) => 'school-' + f.s.i,
+      tipLines: (f) => [`第 ${cur.top.indexOf(f) + 1} 名　${f.s.name}`, `${countyLabel(f.s)}・進${cur.d.name} ${int(f.total)} 人，占本系 ${f1(f.total / cur.d.total * 100)}%`,
+        `111–115 學年：${f.y.join('、')} 人`, `相對全校倍數 ${f1(lift(f, cur.d))}；該校 ${f1(f.total / f.s.total * 100)}% 的東海新生進本系`, '點一下看這所學校'],
+      aria: `${cur.d.name}人數最多的 10 所來源高中，顏色是所在地區`,
+    }), 'cap');
+    const pick = h('select', { id: 'dept-pick', onchange: (e) => { cur = info[+e.target.value]; fillLine(); one._redraw(); } },
+      byCollege.map((g) => h('optgroup', { label: g.c }, g.list.map((x) => h('option', { value: x.d.i, selected: x === cur }, x.d.name)))));
+
+    const arch = named('建築系'), music = named('音樂系');
+    return [
+      h('header', { class: 'page-head' },
+        h('h1', null, '各學系的前 10 大來源'),
+        h('p', { class: 'lede' }, `各系的第 1 名來源只占該系新生的 ${f1(d3.min(firstShares))}%–${f1(d3.max(firstShares))}%，沒有一個學系倚重少數幾所高中。出現在最多學系前 10 名的是${common[0].s.name}（${common[0].depts.length} 個學系）與${common[1].s.name}（${common[1].depts.length} 個學系）`
+          + (arch && music ? `；建築系的前 10 所中只有 ${arch.inTop20} 所、音樂系只有 ${music.inTop20} 所屬於全校前 20 大來源，這些系要經營的是另一群學校。` : '。'))),
+      sec('看一個學系', null,
+        h('div', { class: 'controls' }, h('label', { class: 'field', for: 'dept-pick' }, '學系', pick)),
+        line, regKey, one,
+        h('p', { class: 'note' }, '長條是五年進本系的人數，括號是占本系新生的比例，顏色是學校所在地區。名次同數時依 115、114 學年人數再依校名排序。各校多半只有 5–20 人，名次容易因一兩人而變動。')),
+      sec('各學系前 10 所占該系新生的比例', '比例越低，表示該系的新生來源越分散。指到長條可看第 1 名來源；點一下看該系完整排名。',
+        chart((el) => hbars(el, info.slice().sort((a, b) => b.d.top10 - a.d.top10), {
+          value: (x) => x.d.top10, label: (x) => x.d.name, valueText: (x) => f1(x.d.top10) + '%', href: (x) => 'dept-' + x.d.i,
+          tipLines: (x) => [`${x.d.name}（${x.d.college}）`, `五年 ${int(x.d.total)} 人，來自 ${int(x.d.feeders.length)} 所高中`,
+            `前 10 所占 ${f1(x.d.top10)}%；第 1 名 ${x.top[0].s.name} ${int(x.top[0].total)} 人（${f1(x.firstShare)}%）`,
+            `前 10 中 ${x.central} 所在中部、${x.inTop20} 所是全校前 20 大來源`, '點一下看這個學系'],
+          aria: '各學系前 10 大來源占該系新生的比例',
+        }), 'cap')),
+      sec('出現在最多學系前 10 名的高中', `數字是該校進入前 10 名的學系數（共 ${depts.length} 個學系與學程）。指到長條可看是哪些學系。`,
+        regKey.cloneNode(true),
+        chart((el) => hbars(el, common.slice(0, 15), {
+          value: (a) => a.depts.length, label: (a) => a.s.name, valueText: (a) => `${a.depts.length} 系`,
+          color: (a) => REGION_COLOR[a.s.region] || OTHER_COLOR, href: (a) => 'school-' + a.s.i,
+          tipLines: (a) => [`${a.s.name}（${countyLabel(a.s)}）`, `五年進東海 ${int(a.s.total)} 人，在 ${a.depts.length} 個學系的前 10 名`,
+            ...(a.firsts.length ? [`第 1 名：${a.firsts.map((d) => d.name).join('、')}`] : []), ...chunk(a.depts.map((d) => d.name), 7), '點一下看這所學校'],
+          aria: '進入最多學系前 10 名的 15 所高中，顏色是所在地區',
+        }), 'cap')),
+      sec('特別集中進某個系的學校', `在該系前 10 名、進該系 ${SPECIAL_MIN} 人以上，而且占該系的比例是該校在全校比重的 ${SPECIAL_LIFT} 倍以上，共 ${special.length} 組。相對全校倍數 1 表示該校在這個系的比重和在全校一樣；該校進本系 % 是該校五年進東海的新生中進這個系的比例。可以問系上這些學校是否有合作、推薦管道或特定老師。`,
+        table([th('學系'), th('高中'), th('進本系人數', 'num'), th('占該系 %', 'num'), th('相對全校倍數', 'num'), th('該校進本系 %', 'num')],
+          special.map((z) => h('tr', null, h('td', null, deptLink(z.d)), withGeo(z.f.s), td(int(z.f.total), 'num'), td(f1(z.share), 'num'), td(f1(z.lift), 'num total'), td(f1(z.inDept), 'num'))))),
+    ];
+  }
+
   // ───────── 路由 ─────────
-  const PAGES = { overview: pageOverview, schools: pageSchools, regions: pageRegions, trends: pageTrends, channels: pageChannels, colleges: pageColleges, notes: pageNotes };
+  const PAGES = { overview: pageOverview, schools: pageSchools, regions: pageRegions, trends: pageTrends, channels: pageChannels, colleges: pageColleges, depttop: pageDeptTop, notes: pageNotes };
   let lastKey = null;
   function render(scroll) {
     const key = location.hash.slice(1) || 'overview';
