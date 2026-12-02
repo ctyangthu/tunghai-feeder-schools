@@ -738,7 +738,8 @@
           countyByName[s.county]
             ? [h('a', { href: '#county-' + countyByName[s.county].ci }, s.county), `・${s.region}・`]
             : s.how === '同名待確認' ? `縣市待確認（${s.note}）・` : `${s.region}・`,
-          `五年第 ${s.rank} 名（共 ${int(schools.length)} 所）・五年合計 ${int(s.total)} 人・占全部新生 ${f1(s.total / grand * 100)}%`)),
+          `五年第 ${s.rank} 名（共 ${int(schools.length)} 所）・五年合計 ${int(s.total)} 人・占全部新生 ${f1(s.total / grand * 100)}%`,
+          s.gcode && gByCode[s.gcode] ? ['・', h('a', { href: '#share' }, `占該校畢業生 ${f1(gByCode[s.gcode].share3)}%`), '（112–114 學年）'] : null)),
       s.how === '同名待確認'
         ? h('p', { class: 'callout' }, `教育部高級中等學校名錄裡，${s.note}都有「${s.name}」。原檔沒有學校代碼可以分辨，這裡的人數可能是這幾所合併計算。向招生組取得學校代碼後就能拆開。`)
         : s.how === '無法判定' ? h('p', { class: 'callout' }, `無法判定縣市：${s.note}。`)
@@ -918,7 +919,8 @@
     // 手機上本島用滿整個寬度、金門連江的小框疊在西北角的海上，縣市標籤才不會擠在一起
     const narrow = !small && W < 440;
     const H = Math.round(W * (narrow ? 1.5 : 1.2) + (narrow ? 26 : 0));
-    const aria = mode === 'locate' ? `${highlight} 在臺灣的位置` : mode === 'total' ? '臺灣各縣市五年新生人數地圖，顏色越深人數越多' : '臺灣各縣市新生占比變化地圖，綠色上升、紅色下降';
+    const aria = mode === 'locate' ? `${highlight} 在臺灣的位置` : mode === 'total' ? '臺灣各縣市五年新生人數地圖，顏色越深人數越多'
+      : mode === 'share' ? '臺灣各縣市東海市占地圖，顏色越深市占越高' : '臺灣各縣市新生占比變化地圖，綠色上升、紅色下降';
     const svg = makeSvg(el, W, H, aria).style('max-width', W + 'px').classed('narrow', narrow);
     const main = { type: 'FeatureCollection', features: geo.features.filter((f) => !ISLES.includes(f.properties.name)) };
     const left = narrow ? 0 : Math.round(W * 0.26);
@@ -928,19 +930,28 @@
     const maxC = Math.max(...known.map((c) => Math.abs(c.dsh)), 0.01);
     const empty = 'color-mix(in srgb, var(--line) 70%, var(--surface))';
     const totalFill = (v) => (v ? `color-mix(in srgb, var(--accent) ${Math.round(10 + Math.sqrt(v / maxT) * 80)}%, var(--surface))` : empty);
+    const maxS = Math.max(...counties.map((c) => c.mshare || 0), 0.1);
+    const shareFill = (v) => (v ? `color-mix(in srgb, var(--accent) ${Math.round(10 + Math.min(1, v / maxS) * 80)}%, var(--surface))` : empty);
     const changeFill = (d) => (Math.abs(d) < 0.05 ? empty : `color-mix(in srgb, ${d > 0 ? 'var(--up)' : 'var(--down)'} ${Math.round(15 + Math.min(1, Math.abs(d) / maxC) * 70)}%, var(--surface))`);
     const fill = (name) => {
       const c = countyByName[name];
       if (mode === 'locate') return name === highlight ? 'var(--accent)' : empty;
+      if (mode === 'share') return c && c.g3 ? shareFill(c.mshare) : empty;
       if (!c || !c.total) return empty;
       return mode === 'total' ? totalFill(c.total) : changeFill(c.dsh);
     };
-    const valText = (name) => { const c = countyByName[name]; if (!c || !c.total) return mode === 'total' ? '0' : '—'; return mode === 'total' ? int(c.total) : sgn(c.dsh); };
+    const valText = (name) => {
+      const c = countyByName[name];
+      if (mode === 'share') return c && c.g3 ? f1(c.mshare) + '%' : '—';
+      if (!c || !c.total) return mode === 'total' ? '0' : '—';
+      return mode === 'total' ? int(c.total) : sgn(c.dsh);
+    };
     const tp = small ? null : tip(el);
     const show = (ev, name) => {
       if (!tp) return;
       const c = countyByName[name];
       const [hx, hy] = d3.pointer(ev, el);
+      if (mode === 'share') { tp.show(c && c.g3 ? [`${name}（${c.region}）`, `東海市占 ${f1(c.mshare)}%（112–114 學年）`, `每年畢業生約 ${int(c.g3 / 3)} 人，東海三年 ${int(c.t3)} 人`, '點一下看這個縣市'] : [name, '沒有畢業生資料'], hx, hy); return; }
       tp.show(c && c.total ? [`${name}（${c.region}）`, `五年 ${int(c.total)} 人，占 ${f1(c.total / grand * 100)}%`, `占比變化 ${sgn(c.dsh)} 個百分點`, `${c.list.length} 所學校，最大來源 ${c.list[0].name}`, '點一下看這個縣市']
         : [name, '五年內沒有可判定的新生'], hx, hy);
     };
@@ -986,19 +997,20 @@
     // 圖例
     const lg = svg.append('g').attr('transform', `translate(10, ${H - 34})`);
     const sw = 20;
-    const steps = mode === 'total' ? [0.03, 0.12, 0.3, 0.6, 1] : [-1, -0.5, -0.15, 0, 0.15, 0.5, 1];
-    lg.append('text').attr('x', 0).attr('y', 0).text(mode === 'total' ? '五年人數' : '占比變化（百分點）');
+    const steps = mode === 'change' ? [-1, -0.5, -0.15, 0, 0.15, 0.5, 1] : [0.03, 0.12, 0.3, 0.6, 1];
+    lg.append('text').attr('x', 0).attr('y', 0).text(mode === 'total' ? '五年人數' : mode === 'share' ? '東海市占' : '占比變化（百分點）');
     steps.forEach((v, i) => lg.append('rect').attr('x', i * sw).attr('y', 8).attr('width', sw - 2).attr('height', 10)
-      .style('fill', mode === 'total' ? totalFill(v * maxT) : changeFill(v * maxC)));
-    lg.append('text').attr('x', 0).attr('y', 32).text(mode === 'total' ? '少' : sgn(-maxC));
-    lg.append('text').attr('x', steps.length * sw - 2).attr('y', 32).attr('text-anchor', 'end').text(mode === 'total' ? `${int(maxT)} 人` : sgn(maxC));
+      .style('fill', mode === 'total' ? totalFill(v * maxT) : mode === 'share' ? shareFill(v * maxS) : changeFill(v * maxC)));
+    lg.append('text').attr('x', 0).attr('y', 32).text(mode === 'total' ? '少' : mode === 'share' ? '低' : sgn(-maxC));
+    lg.append('text').attr('x', steps.length * sw - 2).attr('y', 32).attr('text-anchor', 'end').text(mode === 'total' ? `${int(maxT)} 人` : mode === 'share' ? f1(maxS) + '%' : sgn(maxC));
   }
 
   function mapBlock() {
-    const buttons = [['total', '五年人數'], ['change', '占比變化']].map(([v, label]) => h('button', { type: 'button', class: 'segbtn', id: 'map-mode-' + v, 'aria-pressed': String(state.mapMode === v) }, label));
+    const modes = [['total', '五年人數'], ['change', '占比變化'], ...(GR ? [['share', '東海市占']] : [])];
+    const buttons = modes.map(([v, label]) => h('button', { type: 'button', class: 'segbtn', id: 'map-mode-' + v, 'aria-pressed': String(state.mapMode === v) }, label));
     const box = chart((el) => twMap(el, { mode: state.mapMode }), 'twmap');
     buttons.forEach((b, i) => b.addEventListener('click', () => {
-      state.mapMode = i ? 'change' : 'total';
+      state.mapMode = modes[i][0];
       buttons.forEach((x, j) => x.setAttribute('aria-pressed', String(j === i)));
       box._redraw();
     }));
@@ -1103,6 +1115,129 @@
     ];
   }
 
+  // ───────── 高中市占：東海新生 ÷ 該校日間部畢業生 ─────────
+  // 近三年＝112–114 學年（教育部實際畢業生數）；115 學年畢業生是估計，只用在市占變化
+  const GR = window.THU_GRADS || null;
+  const CORE_MIN = 45, GROWTH_MIN = 9, GROWTH_PP = 1, DEV_ACAD = 600, DEV_SHARE = 2, SIZE_MIN = 300;
+  const GROUP_LABEL = { core: '核心生源', growth: '成長潛力', develop: '值得開發' };
+  const GROUP_SWATCH = { core: 'var(--s-green)', growth: 'var(--s-amber)', develop: 'var(--s-blue)' };
+  const shortMoe = (n) => n.replace(/^(國立|市立|縣立|私立|財團法人)/, '');
+  let gschools = [], gByCode = {}, gNation = null;
+  if (GR) {
+    const thuBy = {};
+    for (const s of schools) { const c = GR.thuCode[s.name]; if (c) { s.gcode = c; (thuBy[c] = thuBy[c] || []).push(s); } }
+    gschools = GR.schools.map(([code, moeName, county, grads, acadG]) => {
+      const list = (thuBy[code] || []).slice().sort((a, b) => yearCenter(b) - yearCenter(a) || b.total - a.total);   // 改名的取新校名
+      const y = Y.map((_, k) => sum(list.map((s) => s.y[k])));
+      const share = grads.map((g, k) => (g ? y[k] / g * 100 : null));
+      const avg = (ks) => { const v = ks.map((k) => share[k]).filter((v) => v != null); return v.length ? sum(v) / v.length : 0; };
+      const g3 = sum(grads.slice(1, 4)), t3 = sum(y.slice(1, 4));
+      return { code, moeName, name: list[0] ? list[0].name : shortMoe(moeName), main: list[0] || null, list, county, region: COUNTY_REGION[county] || '',
+        grads, acadG, y, share, g3, t3, share3: g3 ? t3 / g3 * 100 : 0, acad3: sum(acadG.slice(1, 4)), dsh: avg([3, 4]) - avg([1, 2]) };
+    });
+    for (const g of gschools) {
+      g.group = g.g3 < SIZE_MIN ? null : g.t3 >= CORE_MIN ? 'core' : g.t3 >= GROWTH_MIN && g.dsh >= GROWTH_PP ? 'growth'
+        : g.acad3 >= DEV_ACAD && g.share3 < DEV_SHARE ? 'develop' : null;
+      gByCode[g.code] = g;
+    }
+    for (const c of counties) {
+      const list = gschools.filter((g) => g.county === c.name);
+      c.g3 = sum(list.map((g) => g.g3)); c.t3 = sum(list.map((g) => g.t3));
+      c.mshare = c.g3 ? c.t3 / c.g3 * 100 : 0;
+    }
+    const g3 = sum(gschools.map((g) => g.g3)), t3 = sum(gschools.map((g) => g.t3));
+    gNation = { g3, t3, share: t3 / g3 * 100 };
+  }
+  const regionShare = (r) => { const cs = counties.filter((c) => c.region === r && c.g3); const g3 = sum(cs.map((c) => c.g3)); return g3 ? sum(cs.map((c) => c.t3)) / g3 * 100 : 0; };
+
+  // 市占 × 學校規模：每點一所高中，顏色是分組
+  function shareScatter(el, pts) {
+    const W = Math.max(280, el.clientWidth), H = 360;
+    const svg = makeSvg(el, W, H, '各高中畢業生人數與東海市占散布圖，顏色是分組');
+    const m = { t: 22, r: 14, b: 40, l: measure(svg, '10%') + 12 };
+    const x = d3.scaleLog().domain([100, Math.max(1000, d3.max(pts, (g) => g.g3 / 3))]).range([m.l, W - m.r]).nice();
+    const y = d3.scaleLinear().domain([0, Math.ceil(d3.max(pts, (g) => g.share3) / 2) * 2]).range([H - m.b, m.t]);
+    const r = d3.scaleSqrt().domain([0, d3.max(pts, (g) => g.t3) || 1]).range([2.5, 10]);
+    for (const t of [100, 200, 500, 1000, 2000].filter((t) => t >= x.domain()[0] && t <= x.domain()[1])) {
+      svg.append('line').attr('class', 'grid').attr('x1', x(t)).attr('x2', x(t)).attr('y1', m.t).attr('y2', H - m.b);
+      svg.append('text').attr('x', x(t)).attr('y', H - m.b + 16).attr('text-anchor', 'middle').text(int(t));
+    }
+    for (const t of y.ticks(5)) {
+      svg.append('line').attr('class', 'grid').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(t)).attr('y2', y(t));
+      svg.append('text').attr('x', m.l - 6).attr('y', y(t)).attr('dy', '0.32em').attr('text-anchor', 'end').text(t + '%');
+    }
+    if (gNation) {
+      svg.append('line').attr('class', 'ref').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(gNation.share)).attr('y2', y(gNation.share));
+      svg.append('text').attr('x', W - m.r).attr('y', y(gNation.share) - 5).attr('text-anchor', 'end').text(`全國 ${f1(gNation.share)}%`);
+    }
+    svg.append('text').attr('x', W - m.r).attr('y', H - 4).attr('text-anchor', 'end').text('每年畢業生（人，對數尺度）→');
+    svg.append('text').attr('x', m.l).attr('y', 10).text('↑ 東海市占（112–114 學年）');
+    const tp = tip(el);
+    const color = (g) => GROUP_SWATCH[g.group] || OTHER_COLOR;
+    svg.append('g').selectAll('circle').data(pts.slice().sort((a, b) => (a.group ? 1 : 0) - (b.group ? 1 : 0) || b.t3 - a.t3)).join('circle')
+      .attr('cx', (g) => x(Math.max(100, g.g3 / 3))).attr('cy', (g) => y(g.share3)).attr('r', (g) => r(g.t3))
+      .style('fill', color).style('fill-opacity', (g) => (g.group ? 0.75 : 0.35)).style('stroke', 'var(--surface)').style('stroke-width', 1)
+      .style('cursor', (g) => (g.main ? 'pointer' : null))
+      .on('pointerenter pointermove', function (ev, g) {
+        d3.select(this).style('fill-opacity', 1);
+        const [hx, hy] = d3.pointer(ev, el);
+        tp.show([`${g.name}（${shortCounty(g.county)}）`, `每年畢業生約 ${int(g.g3 / 3)} 人，東海近三年 ${int(g.t3)} 人`, `東海市占 ${f1(g.share3)}%，市占變化 ${sgn(g.dsh, 1)} 個百分點`,
+          g.group ? GROUP_LABEL[g.group] + '高中' : '未分組', g.main ? '點一下看這所學校' : '五年內沒有學生進東海'].filter(Boolean), hx, hy);
+      })
+      .on('pointerleave', function (ev, g) { d3.select(this).style('fill-opacity', g.group ? 0.75 : 0.35); tp.hide(); })
+      .on('click', (ev, g) => { if (g.main) location.hash = 'school-' + g.main.i; });
+  }
+
+  function pageShare() {
+    if (!GR) return [h('header', { class: 'page-head' }, h('h1', null, '高中市占'), h('p', { class: 'lede' }, '畢業生資料沒有載入，請重新整理頁面。'))];
+    const groups = (k) => gschools.filter((g) => g.group === k);
+    const core = groups('core').sort((a, b) => b.t3 - a.t3);
+    const growth = groups('growth').sort((a, b) => b.dsh - a.dsh);
+    const develop = groups('develop').sort((a, b) => b.acad3 - a.acad3);
+    const tc = counties.find((c) => c.name === '臺中市');
+    const nameCell = (g) => (g.main ? withGeo(g.main) : h('td', null, g.name, h('span', { class: 'geo' }, shortCounty(g.county))));
+    const sparkShare = (g) => h('td', null, spark(g.share.map((v) => v || 0), GROUP_SWATCH[g.group] || 'var(--accent)'));
+    const heads = () => [th('高中'), th('每年畢業生', 'num'), th('東海 112–114', 'num'), th('市占 %', 'num'), th('115 估計 %', 'num'), th('市占變化', 'num'), th('111–115 市占')];
+    const row = (g) => h('tr', null, nameCell(g), td(int(g.g3 / 3), 'num'), td(int(g.t3), 'num total'), td(f1(g.share3), 'num'),
+      td(g.share[4] == null ? '—' : f1(g.share[4]), 'num muted'), h('td', { class: 'num' }, signed(g.dsh, 1, 0.3)), sparkShare(g));
+    // 值得開發：可依地區篩選
+    const devState = { region: '' };
+    const devBody = h('tbody');
+    const fillDev = () => devBody.replaceChildren(...develop.filter((g) => !devState.region || g.region === devState.region).map((g) =>
+      h('tr', null, nameCell(g), td(g.region), td(int(g.acad3 / 3), 'num'), td(int(g.t3), 'num total'), td(f1(g.share3), 'num'), h('td', { class: 'num' }, signed(g.dsh, 1, 0.3)))));
+    fillDev();
+    const devSel = h('select', { id: 'dev-region', onchange: (e) => { devState.region = e.target.value; fillDev(); } },
+      h('option', { value: '' }, `全部（${develop.length} 所）`), REGIONS.filter((r) => develop.some((g) => g.region === r)).map((r) => h('option', { value: r }, `${r}（${develop.filter((g) => g.region === r).length} 所）`)));
+    const countyRows = counties.filter((c) => c.g3).sort((a, b) => b.mshare - a.mshare);
+    return [
+      h('header', { class: 'page-head' },
+        h('h1', null, '高中市占'),
+        h('p', { class: 'lede' }, `112–114 學年，東海新生約占全國高中日間部畢業生的 ${f1(gNation.share)}%；中部是 ${f1(regionShare('中部'))}%，${tc ? `臺中市 ${f1(tc.mshare)}%，` : ''}北部只有 ${f1(regionShare('北部'))}%。依東海人數、市占與學校規模，分出 ${core.length} 所核心生源高中、${growth.length} 所成長潛力高中與 ${develop.length} 所值得開發的高中。`),
+        h('p', { class: 'note def' }, h('b', null, '市占定義　'), `東海某學年新生中來自該校的人數 ÷ 該校前一學年度的日間部畢業生（不含附設國中部與進修部）。畢業生取自${GR.source}。115 學年的畢業生教育部尚未發布，用 114 學年度三年級學生數估計，所以「近三年」用 112–114 學年。東海人數包含外加名額，重考生也算在原畢業高中。`)),
+      sec('各縣市的東海市占', '顏色越深，東海在該縣市高中畢業生中的占比越高。',
+        h('div', { class: 'cols' },
+          chart((el) => twMap(el, { mode: 'share' }), 'twmap'),
+          sub('依市占排序', chart((el) => hbars(el, countyRows, { value: (c) => c.mshare, label: (c) => c.name, valueText: (c) => f1(c.mshare) + '%',
+            color: (c) => REGION_COLOR[c.region] || OTHER_COLOR, href: (c) => 'county-' + c.ci,
+            tipLines: (c) => [`${c.name}（${c.region}）`, `每年畢業生約 ${int(c.g3 / 3)} 人`, `東海 112–114 學年 ${int(c.t3)} 人，市占 ${f1(c.mshare)}%`, '點一下看這個縣市'], aria: '各縣市東海市占' }))))),
+      sec('市占與學校規模', `每點一所高中（每年畢業生 ${SIZE_MIN / 3} 人以上），點越大表示 112–114 學年進東海的人越多。虛線是全國平均。`,
+        keyRow([...Object.keys(GROUP_LABEL).map((k) => ({ name: GROUP_LABEL[k], color: GROUP_SWATCH[k] })), { name: '其他', color: OTHER_COLOR }]),
+        chart((el) => shareScatter(el, gschools.filter((g) => g.g3 >= SIZE_MIN)))),
+      sec(`核心生源高中（${core.length} 所）`, `112–114 學年進東海 ${CORE_MIN} 人以上（平均每年 ${CORE_MIN / 3} 人以上）。依東海人數排序。`,
+        table(heads(), core.map(row))),
+      sec(`成長潛力高中（${growth.length} 所）`, `不屬於核心，112–114 學年進東海 ${GROWTH_MIN} 人以上，而且 114–115 學年的平均市占比 112–113 學年高 ${GROWTH_PP} 個百分點以上。115 學年市占是估計值，一兩人的變動就會影響小校，宜搭配各學年人數判斷。`,
+        table(heads(), growth.map(row))),
+      sec(`值得開發的高中（${develop.length} 所）`, `普通科與綜合高中畢業生平均每年 ${DEV_ACAD / 3} 人以上，但東海市占不到 ${DEV_SHARE}%。其中有些是頂尖公立高中，學生多以國立大學為目標，宜評估經營的可行性；中部的大型高中幾乎都已是核心或成長潛力高中。`,
+        h('div', { class: 'controls' }, h('label', { class: 'field', for: 'dev-region' }, '地區', devSel)),
+        h('div', { class: 'tw' }, h('table', null, h('thead', null, h('tr', null, th('高中'), th('地區'), th('學術類畢業生／年', 'num'), th('東海 112–114', 'num'), th('市占 %', 'num'), th('市占變化', 'num'))), devBody))),
+      sec('說明', null, h('ul', { class: 'list' },
+        h('li', null, `東海來源學校以教育部學校代碼對到畢業生資料；改名的學校（例如竹北高中→陽明交大附中）合併計算。境外臺校、非學校類別、中正預校等 ${GR.unmatched.length} 個來源沒有對應的畢業生資料，不列入市占。`),
+        h('li', null, '市占變化是 114–115 學年平均市占減去 112–113 學年平均市占（百分點）；115 學年用估計的畢業生數。'),
+        h('li', null, '學術類畢業生是普通科與綜合高中的畢業生；專業群科（高職）畢業生多升讀科技大學，所以判斷「值得開發」時只看學術類的規模。'),
+        h('li', null, '未來若加入申請入學第一階段報名但未通過篩選的考生，可以看出各高中對東海有興趣、但還沒有轉成入學的潛在生源。'))),
+    ];
+  }
+
   // ───────── 各學系前 10 大來源 ─────────
   // 特色來源：在該系前 10 名、進該系 SPECIAL_MIN 人以上，相對全校倍數（四捨五入一位）SPECIAL_LIFT 以上
   const SPECIAL_MIN = 5, SPECIAL_LIFT = 3;
@@ -1190,7 +1325,7 @@
   }
 
   // ───────── 路由 ─────────
-  const PAGES = { overview: pageOverview, schools: pageSchools, regions: pageRegions, trends: pageTrends, channels: pageChannels, colleges: pageColleges, depttop: pageDeptTop, notes: pageNotes };
+  const PAGES = { overview: pageOverview, schools: pageSchools, regions: pageRegions, trends: pageTrends, channels: pageChannels, colleges: pageColleges, depttop: pageDeptTop, share: pageShare, notes: pageNotes };
   let lastKey = null;
   function render(scroll) {
     const key = location.hash.slice(1) || 'overview';
