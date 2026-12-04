@@ -19,7 +19,8 @@
   const GROUP_NOTE = { 申請入學: '個人申請（原檔「個申」）', 分發入學: '考試入學，依分科測驗成績登記分發（原檔「考分」）', 繁星推薦: '高中推薦（原檔「繁星」）', 特殊選才: '原檔「特選」', 四技二專: '甄選入學、技優入學、特殊選才（原檔「四技甄選」「四技技優」「四技特選」）' };
   // 人數定義（依招生單位意見）：原檔沒有區分量內與外加名額
   const COUNT_DEF = '人數是各學年經各入學管道實際入學的新生，包含外加名額；原檔沒有區分量內與外加名額。近年本校量內名額皆已招滿，各學年人數的增減可能來自外加名額或各管道名額分配的調整，不宜直接解讀為招生缺額。';
-  const TECH_115_NOTE = '115 學年四技二專三個管道在原檔都是 0（111–114 學年每年 12–15 人），可能是原檔的歸類或資料尚未納入，待招生組確認。';
+  // 115 學年四技二專：早期版本的原檔（V2）三個管道都是 0，逐筆資料已補上
+  const TECH_115_NOTE = '115 學年四技二專在早期版本的原檔都是 0，逐筆資料已補上（甄選 13、技優 2、特選 3 人）。';
   const COL = D.colleges;
   const COL_SHORT = { 管理學院: '管理', 工學院: '工', 社科院: '社科', 文學院: '文', 農健學院: '農健', 理學院: '理', 創意學院: '創意', 法律學院: '法律', 國際學院: '國際' };
   // 縣市與地區（國家發展委員會區域劃分）
@@ -592,7 +593,7 @@
     const srcYear = Y.map((_, k) => schools.filter((s) => s.y[k] > 0).length);
     return [
       h('header', { class: 'page-head' },
-        h('p', { class: 'eyebrow' }, '111–115 學年・依各校工作表統計'),
+        h('p', { class: 'eyebrow' }, '111–115 學年・依逐筆新生資料統計'),
         h('h1', null, '東海新生來源高中'),
         h('p', { class: 'lede' }, `111–115 學年共有 ${int(grand)} 名新生，來自 ${int(schools.length)} 所高中與其他來源。前 50 所高中只占 ${f1(topShare(50))}%，生源相當分散；分發入學人數從 112 學年的 ${int(ex112)} 人${moved(ex112, ex115)} 115 學年的 ${int(ex115)} 人。`),
         h('p', { class: 'note def' }, h('b', null, '人數定義　'), COUNT_DEF, ' ', h('a', { class: 'link', href: '#notes' }, '資料說明'))),
@@ -786,7 +787,7 @@
       if (mounted) divBox._redraw();
       mounted = true;
       const mv = movers(state.trendMin);
-      intro.textContent = `比較 111–112 學年與 114–115 學年的平均占比。只看五年合計 ${state.trendMin} 人以上的 ${mv.pool.length} 所學校。用占比而不用人數，是因為 111 學年分發入學入學只有 ${int(chYear.分發入學[0])} 人，當年總人數特別少。`;
+      intro.textContent = `比較 111–112 學年與 114–115 學年的平均占比。只看五年合計 ${state.trendMin} 人以上的 ${mv.pool.length} 所學校。用占比而不用人數，是因為 111 學年分發入學只有 ${int(chYear.分發入學[0])} 人，當年總人數特別少。`;
       const mx = Math.max(...mv.pool.map((s) => Math.abs(s.dsh)), 0.01);
       const tbl = (list, color) => table([th('高中'), th('111–112 平均', 'num'), th('114–115 平均', 'num'), th('趨勢'), th('占比變化', 'num')],
         list.slice(0, 15).map((s) => h('tr', null, withGeo(s), td(f1(s.earlyN), 'num'), td(f1(s.lateN), 'num'), h('td', null, spark(s.y, color)), barCell(sgn(s.dsh), Math.abs(s.dsh) / mx, color))));
@@ -834,7 +835,7 @@
         h('h1', null, '入學管道'),
         h('p', { class: 'lede' }, `五年合計：${shares}。申請入學從 112 學年的 ${int(chYear.申請入學[1])} 人${moved(chYear.申請入學[1], chYear.申請入學[4])} 115 學年的 ${int(chYear.申請入學[4])} 人，分發入學從 ${int(chYear.分發入學[1])} 人${moved(chYear.分發入學[1], chYear.分發入學[4])} ${int(chYear.分發入學[4])} 人。`),
         h('p', { class: 'note def' }, h('b', null, '人數定義　'), COUNT_DEF)),
-      sec('各管道每學年人數', `四技二專每學年 15 人以下，圖中省略；${TECH_115_NOTE}111 學年分發入學只有 ${int(chYear.分發入學[0])} 人，是當年總人數偏低的原因。`,
+      sec('各管道每學年人數', `四技二專每學年 ${int(Math.max(...chYear.四技二專))} 人以下，圖中省略。111 學年分發入學只有 ${int(chYear.分發入學[0])} 人，是當年總人數偏低的原因。`,
         h('div', { class: 'cols' },
           sub('人數', chart((el) => lineChart(el, GROUPS.filter((g) => g !== '四技二專').map((g) => ({ name: g, color: GROUP_COLOR[g], values: chYear[g] })), { aria: '111 到 115 學年各入學管道人數折線圖' }))),
           sub('占當年新生的比例', keyRow(chGroups(chYear).reverse()),
@@ -1089,9 +1090,12 @@
     return [
       h('header', { class: 'page-head' }, h('h1', null, '資料說明'), h('p', { class: 'lede' }, '這個網站的數字怎麼來、哪些地方要小心解讀。')),
       sec('資料來源', null, h('ul', { class: 'list' },
-        h('li', null, `《${D.source}》的 ${int(schools.length)} 個各校工作表，每表有 111–115 學年各學系與各入學管道的人數。資料整理日期 ${D.built}。`),
+        h('li', null, `《${D.source}》的 ${int(grand)} 筆逐筆新生資料（一列一位新生），依畢業高中整理成 ${int(schools.length)} 個來源，每個來源有 111–115 學年各學系與各入學管道的人數。資料整理日期 ${D.built}。`),
         h('li', null, '每所學校的學系小計與管道小計，都和該校各學年總數一致。'),
-        h('li', null, '校名為「--」的一筆（111 學年 2 人）沒有校名，歸在「其他類別」。'),
+        h('li', null, '原始資料把健運寫成「健運學程」，這裡沿用「健運系」；國經學程與永續經營在原始資料有的列在國經學院、有的列在國際學院，這裡都歸國際學院。'),
+        h('li', null, TECH_115_NOTE),
+        h('li', null, '逐筆資料有 1 筆畢業高中只寫「新興高中」（私立、住址桃園市），同校其他紀錄都整理成桃園市新興高中，所以併入該校。'),
+        (() => { const s = schools.find((x) => x.name === '--'); return s ? h('li', null, `畢業高中為「--」的 ${int(s.total)} 人沒有校名，歸在「其他類別」。`) : null; })(),
         h('li', null, '來源包含非一般高中的類別，例如非學校型態實驗教育、五年制專科學校、國外學校、學力鑑定考試及格。'))),
       sec('名詞與算法', null, h('ul', { class: 'list' },
         h('li', null, '管道採正式招生管道名稱：申請入學（原檔「個申」）、分發入學（原檔「考分」，依分科測驗成績登記分發）、繁星推薦（原檔「繁星」）、特殊選才（原檔「特選」）；四技二專合併了甄選入學、技優入學與特殊選才。'),
@@ -1100,9 +1104,10 @@
         h('li', null, `名次依五年合計排序，同數同名次。共有 ${int(byTotal.filter((s, i) => i > 0 && byTotal[i - 1].total === s.total).length)} 所學校與前一名同數。`))),
       sec('縣市與地區怎麼判定', null, h('ul', { class: 'list' },
         h('li', null, `原檔多數校名沒有縣市。這裡用${D.geoSource || '教育部高級中等學校名錄'}，把正式校名縮成原檔的寫法（例如「臺中市立臺中第二高級中等學校」→「臺中二中」）後比對。`),
-        h('li', null, `比對結果：名錄比對 ${schools.filter((s) => s.how === '名錄比對').length} 所、人工比對 ${schools.filter((s) => s.how === '人工比對').length} 所（例如道明高中＝高雄市天主教道明中學、東海大學附中＝臺中市東大附中）、校名已含縣市 ${schools.filter((s) => s.how === '校名含縣市').length} 所、推定 ${schools.filter((s) => s.how === '推定').length} 所${pending.length ? `、同名待確認 ${pending.length} 所` : ''}、境外臺校 ${schools.filter((s) => s.how === '境外臺校').length} 類、非學校類別 ${schools.filter((s) => s.how === '非學校類別').length} 類、無法判定 ${schools.filter((s) => s.how === '無法判定').length} 類。`),
+        h('li', null, `比對結果：名錄比對 ${schools.filter((s) => s.how === '名錄比對').length} 所、人工比對 ${schools.filter((s) => s.how === '人工比對').length} 所（例如道明高中＝高雄市天主教道明中學、東海大學附中＝臺中市東大附中）、校名已含縣市 ${schools.filter((s) => s.how === '校名含縣市').length} 所、推定 ${schools.filter((s) => s.how === '推定').length} 所${schools.some((s) => s.how === '人工指定') ? `、人工指定 ${schools.filter((s) => s.how === '人工指定').length} 所` : ''}${pending.length ? `、同名待確認 ${pending.length} 所` : ''}、境外臺校 ${schools.filter((s) => s.how === '境外臺校').length} 類、非學校類別 ${schools.filter((s) => s.how === '非學校類別').length} 類、無法判定 ${schools.filter((s) => s.how === '無法判定').length} 類。`),
         h('li', null, '在不同縣市都有學校的校名，原檔已依縣市拆開（例如台中市清水高中、新北市立清水高中）。這些直接採用校名裡的縣市，並確認教育部名錄裡該縣市確實有這所學校。'),
         schools.filter((s) => s.how === '推定').map((s) => h('li', null, `${s.name}的縣市是推定的：${s.basis}。`)),
+        schools.filter((s) => s.how === '人工指定').map((s) => h('li', null, `${s.name}（${int(s.total)} 人）在不同縣市都有同名學校，歸到${s.county}：${s.note}。`)),
         pending.length ? h('li', null, `同名待確認：${pending.map((s) => `${s.name}（${s.note}）`).join('、')}。原檔沒有學校代碼，無法分辨是哪一所，人數可能是合併計算；共 ${int(pendingTotal)} 人，占 ${f1(pendingTotal / grand * 100)}%。`) : null,
         h('li', null, '地區採國家發展委員會的區域劃分：北部（臺北、新北、基隆、桃園、新竹市、新竹縣、宜蘭）、中部（苗栗、臺中、彰化、南投、雲林）、南部（嘉義市、嘉義縣、臺南、高雄、屏東、澎湖）、東部（花蓮、臺東）、金馬（金門、連江）。'),
         h('li', null, '完整對照表在網站資料夾的《高中縣市對照.csv》，可以用 Excel 開啟；修改後重新產生網站資料即可更新。'),
@@ -1110,8 +1115,7 @@
       sec('限制', null, h('ul', { class: 'list' },
         pending.length ? h('li', null, '縣市待確認的學校不計入任何縣市，所以各縣市的人數會比實際略少。') : null,
         renames.length ? h('li', null, `改名的學校在資料中是分開的兩筆（依教育部名錄的學校代碼判斷）：${renameText}。`) : null,
-        h('li', null, '境外臺校、非學校類別與無法判定的來源不屬於任何縣市。'),
-        h('li', null, TECH_115_NOTE))),
+        h('li', null, '境外臺校、非學校類別與無法判定的來源不屬於任何縣市。'))),
     ];
   }
 
@@ -1356,6 +1360,6 @@
   const dark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   if (dark && dark.addEventListener) dark.addEventListener('change', () => document.querySelectorAll('.chart').forEach((el) => { if (el._redraw) el._redraw(); }));
   window.addEventListener('hashchange', () => render(true));
-  document.getElementById('foot').textContent = `資料來源：${D.source}（${int(schools.length)} 個各校工作表）・整理日期 ${D.built}`;
+  document.getElementById('foot').textContent = `資料來源：${D.source}（${int(grand)} 名新生、${int(schools.length)} 個來源）・整理日期 ${D.built}`;
   render(false);
 })();

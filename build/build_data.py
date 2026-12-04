@@ -1,46 +1,32 @@
-"""把招生分析 Excel（目前用《所有高中招生分析報告V2.xlsx》）的各校工作表整理成網站用的 data.js。
+"""把東海新生資料整理成網站用的 data.js。
 
+資料可以是逐筆資料（目前用《111-115_整理後資料7.xlsx》）或各校工作表的 Excel，見 build/source.py。
 用法：python3 build/build_data.py <Excel 檔路徑> <輸出資料夾>
 先跑 build/build_geo.py 產生《高中縣市對照.csv》。
 """
-import sys, os, json, datetime, openpyxl
+import sys, os, json, datetime
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import source
 
 src, outdir = sys.argv[1], sys.argv[2]
 YEARS = ['111', '112', '113', '114', '115']
 CHANNELS = ['個申', '考分', '繁星', '特選', '四技甄選', '四技技優', '四技特選']
 COLLEGES = ['管理學院', '工學院', '社科院', '文學院', '農健學院', '理學院', '創意學院', '法律學院', '國際學院']
 
-wb = openpyxl.load_workbook(src, read_only=True, data_only=True)
 depts = []          # [學系, 學院索引]
 dept_idx = {}
 schools = []        # [校名, [5 年人數], {管道索引: [5 年]}, {學系索引: [5 年]}, [縣市, 地區, 判定方式, 說明, 學校代碼, 名錄校名或依據]]
-for name in wb.sheetnames:
-    if name in ('目錄索引', '所有高中總覽'):
-        continue
-    rows = [r for r in wb[name].iter_rows(values_only=True)]
-    sch = rows[1][1]
-    yearly = [int(rows[3 + k][1]) for k in range(5)]
-    ch, dp, sec = {}, {}, None
-    for r in rows:
-        head = str(r[0]) if r[0] is not None else ''
-        if head.startswith('一、'): sec = 'dept'; continue
-        if head.startswith('二、'): sec = 'chan'; continue
-        if head in ('學院', '管道', ''): continue
-        if sec == 'dept':
-            key = (r[0], r[1])
-            if key not in dept_idx:
-                dept_idx[key] = len(depts)
-                depts.append([r[1], COLLEGES.index(r[0])])
-            v = [int(x) for x in r[2:7]]
-            if sum(v): dp[dept_idx[key]] = v
-        elif sec == 'chan' and head != '年度總計':
-            v = [int(x) for x in r[1:6]]
-            if sum(v): ch[CHANNELS.index(r[0])] = v
-    # 檢查：學系與管道的小計都要等於各學年總數
-    for k in range(5):
-        assert sum(v[k] for v in dp.values()) == yearly[k], (sch, 'dept', k)
-        assert sum(v[k] for v in ch.values()) == yearly[k], (sch, 'chan', k)
-    schools.append([sch, yearly, ch, dp])
+for s in source.load(src):   # 讀取時已檢查學系與管道小計等於各學年總數
+    ch, dp = {}, {}
+    for college, dept, v in s['dp']:
+        key = (college, dept)
+        if key not in dept_idx:
+            dept_idx[key] = len(depts)
+            depts.append([dept, COLLEGES.index(college)])
+        if sum(v): dp[dept_idx[key]] = v
+    for c, v in s['ch'].items():
+        if sum(v): ch[CHANNELS.index(c)] = v
+    schools.append([s['name'], s['yearly'], ch, dp])
 
 # 縣市與地區：讀 build/build_geo.py 產生的《高中縣市對照.csv》
 import csv

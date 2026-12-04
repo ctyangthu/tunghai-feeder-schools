@@ -1,6 +1,6 @@
 """替每所來源學校標上縣市與地區，輸出《高中縣市對照.csv》。
 
-用法：python3 build/build_geo.py <Excel 檔路徑>   （在 tunghai-feeder-schools 資料夾執行）
+用法：python3 build/build_geo.py <Excel 檔路徑>   （在 tunghai-feeder-schools 資料夾執行；逐筆資料或各校工作表皆可，見 build/source.py）
 
 做法：
 1. 讀教育部統計處《一般高級中等學校名錄》110–115 學年（build/moe/high*.csv，
@@ -9,11 +9,13 @@
    直接採用該縣市，並檢查名錄裡該縣市確實有這所學校。
 3. 名錄比不到的，用下方 MANUAL 表人工對照（附依據）；INFER 表處理「另一所已單獨列出、其餘推定」的情形。
 4. 名錄裡同名學校分在不同縣市、原檔又沒寫縣市的，標為「同名待確認」，列出候選縣市。
-   如果知道實際是哪一所，把校名加進 OVERRIDE 表後重跑即可。
+   如果知道實際是哪一所，把校名加進 OVERRIDE 表（附依據）後重跑即可。
 
 地區採國家發展委員會的區域劃分：北部、中部、南部、東部、金馬。
 """
-import csv, os, re, sys, openpyxl
+import csv, os, re, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import source
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REGION = {
@@ -61,7 +63,7 @@ MANUAL = {
     '臺南應用科技大學': ('臺南市', '大學（五專部），位於臺南市'),
     '臺南藝術大學': ('臺南市', '大學（附設高中部或五專），位於臺南市'),
 }
-# 同名但已知是哪一所時，在這裡指定：校名 → 縣市
+# 同名但已知是哪一所時，在這裡指定：校名 → (縣市, 依據)
 OVERRIDE = {}
 # 同名學校中另一所已在原檔單獨列出時，其餘人數推定為剩下那一所：校名 → (縣市, 已單獨列出的工作表, 依據)
 INFER = {
@@ -120,19 +122,20 @@ def pick(lst, src):
 
 def main(xlsx):
     idx = load_directory()
-    wb = openpyxl.load_workbook(xlsx, read_only=True, data_only=True)
-    sheets = [s for s in wb.sheetnames if s not in ('目錄索引', '所有高中總覽')]
-    names = {list(wb[s].iter_rows(min_row=2, max_row=2, values_only=True))[0][1] for s in sheets}
+    schools = source.load(xlsx)
+    names = {s['name'] for s in schools}
     prefix = re.compile('^(' + '|'.join(COUNTIES) + ')')
     rows = []
-    for sheet in sheets:
-        ws = list(wb[sheet].iter_rows(values_only=True))
-        name = ws[1][1]
-        total = sum(int(ws[3 + k][1]) for k in range(5))
+    for s in schools:
+        name = s['name']
+        total = sum(s['yearly'])
         county = region = official = code = cands = ''
         m = prefix.match(name.replace('台', '臺'))
         if name in OVERRIDE:
-            county, how = OVERRIDE[name], '人工指定'
+            county, how, cands = OVERRIDE[name][0], '人工指定', OVERRIDE[name][1]
+            hit = idx.get(norm(name), {})
+            if county in hit:
+                official, code = pick(hit[county], name)
         elif m:
             county, how = m.group(1), '校名含縣市'
             hit = idx.get(norm(name), {})
